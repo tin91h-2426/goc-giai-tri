@@ -205,3 +205,9 @@ background:radial-gradient(ellipse at 50% 45%,#1f7d54,#14613f 55%,#0c432b);box-s
 .net.small b{color:var(--gold);margin-right:6px}
 .who li{align-items:center}.who .b{flex:none;min-height:44px}
 .out-btn{min-height:44px;padding:0 14px;border-radius:10px;background:#0003}
+.race{list-style:none;margin:0;padding:0;display:flex;gap:8px}
+.race li{flex:1 1 0;min-width:0;display:grid;justify-items:center;padding:7px 6px;border-radius:12px;background:var(--deep);text-align:center}
+.race span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;line-height:1.3}
+.race b{font:800 26px/1.1 "Baloo 2",system-ui,sans-serif}
+.race .first{box-shadow:inset 0 0 0 2px var(--gold)}.race .first b{color:var(--gold)}
+#clock{text-align:center;font-variant-numeric:tabular-nums}

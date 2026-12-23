@@ -91,7 +91,7 @@ const G = {
 
   // Hàng chọn: opt('Số ghế','seats',[[2,'2'],[3,'3']],o.seats)
   opt(label, k, list, cur) {
-    if (this.net && !(this.net.host && ['size', 'block', 'pairs'].includes(k))) return '';
+    if (this.net && !(this.net.host && ['size', 'block', 'pairs', 'speed', 'wall'].includes(k))) return '';
     return `<div class="opt"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${list.map(([v, t]) =>
       `<button data-a="set" data-v="${k}:${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</div></div>`;
   },

@@ -14,7 +14,8 @@ const RULE = {
   caro: { do: ['cell'], turn: s => s.turn - 1, over: s => !!s.win, hide() {} },
   poker: { do: ['fold', 'call', 'raise'], turn: s => s.turn, over: s => !!s.end, always: true, hide(s, me) { s.deck.fill(-1); s.h.forEach((h, i) => { if (i !== me && !(s.show && !s.fold[i])) h.fill(-1); }); } },
   covua: { do: ['move', 'resign'], turn: s => (s.turn - 1) ^ s.flip, over: s => !!s.win, hide() {} },
-  lathinh: { do: ['flip'], turn: s => s.turn, over: s => s.got.length === s.c.length, hide(s) { s.c = s.c.map((c, i) => s.up.includes(i) || s.got.includes(i) ? c : -1); } }
+  lathinh: { do: ['flip'], turn: s => s.turn, over: s => s.got.length === s.c.length, hide(s) { s.c = s.c.map((c, i) => s.up.includes(i) || s.got.includes(i) ? c : -1); } },
+  ran: { do: [], turn: () => -1, over: s => s.end, hide() {} } // chạy cùng lúc, báo điểm qua 'score'
 };
 
 const SEATED = ['phom', 'tienlen', 'poker'];
@@ -146,20 +147,22 @@ const N = {
       if (m.v !== p.v) { p.last = ''; this.push(); } else this.line.send(p.pid, { t: 'ok' });
     } else if (!p) return;
     else if (m.t === 'bye') { if (this.g) { p.bye = true; this.mark(); } else { this.players = this.players.filter(x => x !== p); this.keep(); this.redraw(); } }
+    else if (m.t === 'do' && this.g && this.g.id === 'ran' && m.a === 'score') this.g.tell(this.seats.indexOf(p.pid), m.x);
     else if (m.t === 'do' && this.g && m.v === p.v) this.apply(this.seats.indexOf(p.pid), m.a, m.x, m.sel);
   },
   fromHost(m) {
-    this.heard = Date.now(); this.wasLost = false;
+    const lost = this.wasLost; this.heard = Date.now(); this.wasLost = false;
     if (m.t === 'end') { this.leave(m.why === 'Chủ phòng đã mời bạn ra.' ? m.why : 'Chủ phòng đã đóng phòng.'); G.draw(); return; }
     if (m.t === 'no') { if (this.note !== m.why) { this.note = m.why; this.redraw(); } return; }
     if (m.t !== 'st' || m.v <= this.v) return;
     this.v = m.v; this.note = '';
     if (!m.gid) { clearTimeout(G.timer); this.stop(); this.players = m.players; }
     else {
-      const g = G[m.gid], old = this.g === g ? g.s : {};
+      const g = G[m.gid], old = this.g === g ? g.s : {}, same = !lost && m.gid === 'ran' && old.id === m.s.id && old.end === m.s.end && this.away.join() === m.away.join();
       this.take(g);
       Object.assign(this, { seat: m.seat, names: m.names, away: m.away });
       g.o = m.o; g.s = m.s;
+      if (same) return g.show();
       const hand = m.gid === 'phom' ? g.s.p[m.seat].h : m.gid === 'tienlen' ? g.s.h[m.seat] : [];
       if (m.gid === 'phom') g.s.sel = hand.includes(old.sel) ? old.sel : -1;
       if (m.gid === 'tienlen') g.s.sel = (old.sel || []).filter(c => hand.includes(c));
@@ -246,13 +249,14 @@ const N = {
       else navigator.clipboard.writeText(url).then(() => say('Đã chép link phòng.'), () => say(url));
     } else if (a === 'set' && g && this.host) {
       const [k, x] = v.split(':'); if (String(g.o[k]) === x) return;
-      if (!['size', 'block', 'pairs', 'stake', 'bet'].includes(k)) return;
+      if (!['size', 'block', 'pairs', 'stake', 'bet', 'speed', 'wall'].includes(k)) return;
       g.o[k] = +x; if (!(g.soft || []).includes(k)) { clearTimeout(G.timer); g.fresh(); }
       G.draw(); g.resume(); this.keep();
     }    else if (a === 'pick' && !g) { this.pick = v; this.shout(); G.draw(); }
     else if (a === 'bots') { this.bots = +v; G.draw(); }
     else if (a === 'start' && this.host) this.start();
     else if (a === 'lobby' && this.host) { clearTimeout(G.timer); this.stop(); this.keep(); G.draw(); }
+    else if (g && a === 'dir') { if (g.id === 'ran') g.turn(v); }
     else if (g) {
       if (a === 'pick' || a === 'hint') { if (a === 'pick' || RULE[g.id].turn(g.s) === this.seat) g.act(a, v); return; }
       if (g.id === 'caro' && a === 'cell' && g.s.ghost !== +v) { if (!g.s.win && !g.s.b[+v] && g.s.turn - 1 === this.seat) { g.s.ghost = +v; G.draw(); } return; }
@@ -281,8 +285,10 @@ const N = {
     if (r.host) this.v = (r.v || 0) + 1000; // số thứ tự không được lùi, kẻo máy khách bỏ qua tin mới
   },
   resume() { this.enterHall(); if (this.host && this.g) this.g.resume(); },
-  after() { this.push(); },
-  key() {},
+  after() { this.push(); if (this.g && this.g.after) this.g.after(); },
+  key(e) { if (this.g && this.g.id === 'ran') this.g.key(e); },
+  say(a, x) { if (this.line) this.line.send('chu', { t: 'do', pid: this.pid, a, x }); },
+  fill(html) { return html.replace(/\u0001(\d)\u0001/g, (_, i) => +i === this.seat ? 'Bạn' : esc(this.names[i])); },
 
   top() {
     return this.g ? (this.host ? '<button class="b alt" data-a="lobby" data-v="">Phòng chờ</button>' : '<button class="b alt" data-a="quit" data-v="">Rời phòng</button>')
@@ -294,8 +300,8 @@ const N = {
       this.g.s.eye = this.seat; this.g.s.cover = false;
       const bad = this.host ? (this.up ? '' : 'Mất mạng, đang nối lại…') : this.lost() ? 'Mất liên lạc với chủ phòng, đang nối lại…' : '';
       const off = this.names.filter((_, i) => this.away[i] && this.seats_(i));
-      return (bad ? `<p class="warn" role="status">${bad}</p>` : off.length ? `<p class="warn" role="status">${off.map(esc).join(', ')} đang vắng, máy chơi thay.</p>` : '') +
-        this.g.view().replace(/\u0001(\d)\u0001/g, (_, i) => +i === this.seat ? 'Bạn' : esc(this.names[i]));
+      return (bad ? `<p class="warn" role="status">${bad}</p>` : off.length ? `<p class="warn" role="status">${off.map(esc).join(', ')} đang vắng${this.g.id === 'ran' ? '' : ', máy chơi thay'}.</p>` : '') +
+        this.fill(this.g.view());
     }
     if (!this.code) {
       if (!this.can()) return '<p>Chơi online cần mở bằng trang web riêng của trò chơi (địa chỉ https).</p>';
