@@ -63,14 +63,16 @@ G.add({
     const { s, o } = this, h = s.p[s.turn], open = !h, wait = open || (G.net && s.turn !== G.net.seat);
     const msg = s.res ? (o.n === 1 ? (s.res[0] > 0 ? `Bạn thắng ${s.res[0]} chip!` : s.res[0] < 0 ? `Bạn thua ${-s.res[0]} chip.` : 'Hòa.') : 'Xong ván, xem chip từng người.')
       : open ? 'Nhà cái đang rút…' : `${o.n === 1 ? 'Lượt bạn' : this.name_(s.turn)}: ${val(h) < 16 ? 'chưa đủ 16, phải rút.' : 'rút thêm hay dằn?'}`;
-    return `<section class="seat ${open && !s.res ? 'now' : ''}"><h3><span>Nhà cái</span><span>${open ? say(s.d) : ''}</span></h3>
-        <div class="cs">${s.d.map((c, i) => open || i === 0 ? G.card(c, 'big') : G.back('big')).join('')}</div></section>
-      <div class="seats">${s.p.map((x, i) => `<section class="seat ${i === s.turn ? 'now' : ''}"><h3><span>${this.name_(i)}</span><span>${say(x)}</span></h3>
-        <div class="cs">${x.map(c => G.card(c, 'big')).join('')}</div>
-        <p class="dim">Cược ${s.bet} · thắng thua ${G.pts(o.score[i])} chip${s.res ? ` · ván này ${G.pts(s.res[i])}` : ''}</p></section>`).join('')}</div>
-      <p class="msg" aria-live="polite">${msg}</p>
+    const box = (x, hide) => `<div class="cs">${x.map((c, i) => hide && i ? G.back('big') : G.card(c, 'big')).join('')}</div>`;
+    return `${G.table({
+      at: { top: G.spot(G.plate('Nhà cái', open ? say(s.d) : 'Chờ', { i: 2, bot: true }) + box(s.d, !open), open && !s.res) },
+      pot: `<p class="print">Xì bàng ăn 3 · Xì lát, ngũ linh ăn 2</p>${G.money(s.bet)}`,
+      me: `<div class="many n${s.p.length}">${s.p.map((x, i) => G.spot(G.plate(this.name_(i), G.net_(o.score[i]), { i }) + box(x) +
+        `<p class="act">${say(x)}${s.res ? ` · ${s.res[i] ? G.pts(s.res[i]) + ' chip' : 'hòa'}` : ''}</p>`, i === s.turn)).join('')}</div>`
+    })}
+      <div class="ctl"><p class="msg" aria-live="polite">${msg}</p>
       <div class="bar">${s.res ? G.btn('new', 'Chia ván tiếp') : G.btn('hit', 'Rút bài', wait) + G.btn('stay', 'Dằn', wait || val(h) < 16, true)}</div>
-      ${G.chip.row(this, 'bet')}
+      ${G.chip.row(this, 'bet')}</div>
       ${G.panel(G.opt('Số người chơi', 'n', [[1, 1], [2, 2], [3, 3], [4, 4]], o.n), [
         'Gần 21 điểm nhất mà không vượt là thắng. J, Q, K tính 10.',
         'A tính 1, 10 hoặc 11 khi có tới 3 lá; từ 4 lá trở lên A tính 1.',

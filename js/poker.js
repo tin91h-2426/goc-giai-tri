@@ -127,20 +127,25 @@ G.add({
     if (s.cover) return G.cover(o, me) + opts;
     const seat = i => {
       const open = s.show && !s.fold[i];
-      return `<section class="seat ${!s.end && s.turn === i ? 'now' : ''} ${s.fold[i] ? 'out' : ''}"><h3><span>${G.seat(o, i)}${s.D === i ? ' <span class="dealer" title="Chia bài">D</span>' : ''}</span></h3>
-        <div class="cs">${s.h[i].map(c => open ? G.card(c, 'm') : G.back('m')).join('')}</div>
-        <p class="dim">${open ? title(best([...s.h[i], ...s.board])) + '<br>' : ''}${s.end ? `${G.pts(s.gain[i])} chip` : `${s.last[i] || (s.turn === i ? 'Đang nghĩ…' : 'Chờ')}<br>Đã đặt ${s.put[i]}`}</p></section>`;
+      return G.spot(G.who_(o, i, s.end ? `${G.pts(s.gain[i])} chip` : `${G.chip.fmt(this.left(i))} chip`, s.D === i) +
+        `<div class="cs">${s.h[i].map(c => open ? G.card(c, 'm') : G.back('m')).join('')}</div>
+        <p class="act">${open ? title(best([...s.h[i], ...s.board])) : s.last[i] || (s.turn === i && !s.end ? 'Đang nghĩ…' : '')}</p>${s.end ? '' : G.money(s.bet[i])}`, !s.end && s.turn === i, s.fold[i]);
     };
     const call = Math.min(s.cur - s.bet[me], this.left(me)), all = s.bet[me] + this.left(me), r = mine ? this.raises(me) : [];
     const msg = s.end ? s.end.text : mine ? (call ? `Lượt bạn: theo ${call} chip, tố hay bỏ?` : 'Lượt bạn: xem hay tố?') : `${G.seat(o, s.turn)} đang nghĩ…`;
     const now = s.board.length ? title(best([...s.h[me], ...s.board])) : G.r(s.h[me][0]) === G.r(s.h[me][1]) ? 'Đôi' : '';
-    return `<div class="seats row">${s.h.map((_, i) => i === me ? '' : seat(i)).join('')}</div>
-      <div class="mid felt"><div class="cs">${[0, 1, 2, 3, 4].map(k => k < s.board.length ? G.card(s.board[k], 'big') : '<span class="c big slot"></span>').join('')}</div><p class="pot">${G.chip.coin} Pot ${G.chip.fmt(this.pot())}</p></div>
-      <p class="msg" aria-live="polite">${msg}</p>
-      <div class="mine ${s.fold[me] ? 'out' : ''}"><div class="cs">${s.h[me].map(c => G.card(c, 'big')).join('')}</div><p>${s.D === me ? '<span class="dealer" title="Chia bài">D</span> ' : ''}<b>${s.fold[me] ? 'Đã bỏ bài' : now}</b><br><span class="dim">Đã đặt ${s.put[me]}, còn ${this.left(me)}<br>${s.end ? `Ván này ${G.pts(s.gain[me])} chip` : `Thắng thua ${G.pts(o.score[me])} chip`}</span></p></div>
+    return `${G.table({
+      at: G.ring(me, s.h.length, seat),
+      pot: `<p class="lbl">Pot</p><p class="pot">${G.chip.coin}${G.chip.fmt(this.pot())}</p>`,
+      board: `<div class="cs five">${[0, 1, 2, 3, 4].map(k => k < s.board.length ? G.card(s.board[k], 'big') : '<span class="c big slot"></span>').join('')}</div>`,
+      me: G.spot(`<div class="own">${G.who_(o, me, s.end ? `${G.pts(s.gain[me])} chip` : `${G.chip.fmt(this.left(me))} chip`, s.D === me)}<div class="cs">${s.h[me].map(c => G.card(c, 'big')).join('')}</div>
+        <div class="tag"><p class="act">${s.fold[me] ? 'Đã bỏ bài' : now}</p>${s.end ? '' : G.money(s.bet[me])}</div></div>`, mine, s.fold[me])
+    })}
+      <div class="ctl"><p class="msg" aria-live="polite">${msg}</p>
       ${s.end ? `<div class="bar">${G.btn('new', 'Chia ván tiếp')}</div>${G.chip.row(this, 'stake', CAP)}` : s.fold[me] ? '' : `
-      <div class="bar">${G.btn('call', call ? `Theo ${call}` : 'Xem', !mine)}${G.btn('fold', 'Bỏ bài', !mine, true)}</div>
+      <div class="bar">${G.btn('fold', 'Bỏ bài', !mine, true)}${G.btn('call', call ? `Theo ${call}` : 'Xem', !mine)}</div>
       <div class="bar">${r.map(x => G.btn('raise', x === all ? `Tất tay ${x}` : `Tố tới ${x}`, false, true, x)).join('')}</div>`}
+      <p class="dim">Thắng thua ${G.pts(o.score[me])} chip · mù ${s.stake / 2}/${s.stake}</p></div>
       ${opts}`;
   }
 });

@@ -1,7 +1,7 @@
 // Chạy: node test/online.test.js
 // Mỗi "điện thoại" là một bản game riêng, nối nhau bằng mạng giả trong bộ nhớ.
 const fs = require('fs'), path = require('path'), assert = require('assert');
-const src = ['core', 'chip', 'phom', 'tienlen', 'xilat', 'poker', 'caro', 'covua', 'ran', 'lathinh', 'mqtt', 'online'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8')).join('\n');
+const src = ['core', 'chip', 'ban', 'phom', 'tienlen', 'xilat', 'poker', 'caro', 'covua', 'ran', 'lathinh', 'mqtt', 'online'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8')).join('\n');
 const IDS = process.argv[2] ? process.argv[2].split(',') : ['phom', 'tienlen', 'xilat', 'poker', 'caro', 'covua', 'lathinh'];
 const bus = {}, queue = [];
 

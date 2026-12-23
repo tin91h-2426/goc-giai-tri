@@ -73,6 +73,7 @@ const G = {
     const f = document.activeElement, key = f && f.dataset && f.dataset.a ? `[data-a="${f.dataset.a}"][data-v="${f.dataset.v || ''}"]` : '';
     const open = [...app.querySelectorAll('details')].map(d => d.open), same = app.dataset.g === (g ? g.id : '');
     app.dataset.g = g ? g.id : '';
+    document.body.classList.toggle('wide', !!g && ['phom', 'tienlen', 'xilat', 'poker'].includes(g.bg || g.id));
     document.body.style.background = g ? `var(--${g.bg || g.id})` : '';
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
     top.className = g ? 'in' : '';

@@ -150,15 +150,18 @@ G.add({
     if (s.cover) return G.cover(o, me) + opts;
     const msg = s.end ? `${G.seat(o, s.done[0])} về nhất!` : !mine ? (s.h[me].length ? '' : 'Bạn đã hết bài. ') + `${G.seat(o, s.turn)} đang nghĩ…`
       : s.must >= 0 ? `Lượt bạn: đánh bộ có ${G.label(s.must)}.` : s.table ? 'Lượt bạn: đỡ hoặc bỏ lượt.' : 'Lượt bạn: đánh bộ nào cũng được.';
-    return `${s.end ? `<p class="msg" aria-live="polite">${msg}</p><div class="bar">${G.btn('new', 'Chia ván tiếp')}</div>${G.chip.row(this, 'stake')}` : ''}<div class="seats ${s.end ? "" : "row"}">${s.h.map((h, i) => i === me && !s.end ? '' : `<section class="seat ${!s.end && s.turn === i ? 'now' : ''}">
-        <h3><span>${G.seat(o, i)}</span><span>${G.pts(o.score[i])}</span></h3><p class="dim">${place(i) || h.length + ' lá'}${s.passed.includes(i) && !s.end ? ' · bỏ lượt' : ''}</p>
-        ${s.end && h.length ? `<div class="cs">${h.map(c => G.card(c, 'm')).join('')}</div>` : ''}</section>`).join('')}</div>
-      <div class="mid">${s.table ? `<div><div class="cs" style="justify-content:center">${s.table.map(c => G.card(c)).join('')}</div><p class="dim">${G.seat(o, s.by)} đánh</p></div>` : '<p class="dim">Bàn trống</p>'}</div>
-      <p class="dim">${s.log}</p>${s.end ? '' : `<p class="msg" aria-live="polite">${msg}</p>`}
-      ${s.end ? '' : `
-      <div class="bar">${G.btn('put', 'Đánh', !mine || !this.ok())}${G.btn('skip', 'Bỏ lượt', !mine || !s.table, true)}${G.btn('hint', 'Gợi ý', !mine, true)}</div>
-      <div class="hand">${s.h[me].map(c => G.card(c, s.sel.includes(c) ? 'on' : '', 'pick')).join('')}</div>
-      <p class="dim">${G.seat(o, me)}: ${G.pts(o.score[me])} chip, cược ${s.stake || 10}${place(me) ? ', về ' + place(me).toLowerCase() : ''}</p>`}
+    const small = h => `<div class="cs">${h.map(c => G.card(c, 'm')).join('')}</div>`;
+    const seat = i => { const h = s.h[i], done = place(i); return G.spot(G.who_(o, i, G.net_(o.score[i])) + (h.length ? (s.end ? small(h) : G.fan(h.length)) : '') +
+      `<p class="act">${done ? 'Về ' + done.toLowerCase() : s.passed.includes(i) ? 'Bỏ lượt' : s.turn === i ? 'Đang nghĩ…' : ''}</p>`, !s.end && s.turn === i, !s.end && s.passed.includes(i)); };
+    return `${G.table({
+      at: G.ring(me, s.h.length, seat),
+      pot: s.end ? `<p class="print">${msg}</p>` : `<p class="lbl">${s.table ? `${G.seat(o, s.by)} đánh` : 'Vòng mới'}</p>${G.money(s.stake || 10)}`,
+      board: s.table ? `<div class="cs ${s.table.length > 5 ? 'tight' : ''}">${s.table.map(c => G.card(c, 'play')).join('')}</div>` : '<div class="cs"><span class="c play slot"></span></div>',
+      me: s.end || !s.h[me].length ? seat(me) : G.spot(`${G.who_(o, me, G.net_(o.score[me]))}<div class="hand">${s.h[me].map(c => G.card(c, s.sel.includes(c) ? 'on' : '', 'pick')).join('')}</div>`, mine)
+    })}
+      <div class="ctl">${s.end ? `<div class="bar">${G.btn('new', 'Chia ván tiếp')}</div>${G.chip.row(this, 'stake')}` : `<p class="msg" aria-live="polite">${msg}</p>
+      ${s.h[me].length ? `<div class="bar">${G.btn('put', 'Đánh', !mine || !this.ok())}${G.btn('skip', 'Bỏ lượt', !mine || !s.table, true)}${G.btn('hint', 'Gợi ý', !mine, true)}</div>` : ''}
+      <p class="dim">${s.log}</p>`}</div>
       ${opts}`;
   }
 });

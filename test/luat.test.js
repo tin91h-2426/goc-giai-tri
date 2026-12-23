@@ -1,6 +1,6 @@
 // Chạy: node test/luat.test.js
 const fs = require('fs'), path = require('path'), assert = require('assert');
-const src = ['core', 'chip', 'phom', 'tienlen', 'xilat', 'poker', 'caro', 'covua', 'ran', 'lathinh', 'mqtt', 'online'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8')).join('\n');
+const src = ['core', 'chip', 'ban', 'phom', 'tienlen', 'xilat', 'poker', 'caro', 'covua', 'ran', 'lathinh', 'mqtt', 'online'].map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8')).join('\n');
 const G = new Function('setTimeout', 'clearTimeout', 'localStorage', 'document', src + '\nreturn G')(() => 0, () => {}, { getItem() {}, setItem() {}, removeItem() {} }, { addEventListener() {}, getElementById: () => null });
 G.draw = G.save = () => {};
 const C = t => t.trim().split(/\s+/).map(x => (['A','2','3','4','5','6','7','8','9','10','J','Q','K'].indexOf(x.slice(0, -1))) * 4 + 'bcrh'.indexOf(x.slice(-1)));

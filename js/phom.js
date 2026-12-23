@@ -144,15 +144,13 @@ G.add({
   },
   view() {
     const { s, o } = this, me = Math.max(0, s.eye), mine = !s.end && s.turn === me && me < o.humans;
+    const cards = l => `<div class="cs">${l.map(c => G.card(c, 'm')).join('')}</div>`;
     const seat = (p, i) => {
-      const mom = p.laid && !p.laid.length;
-      const state = p.dead ? (mom ? 'móm' : `lẻ ${sum(p.dead)} điểm`) : `${p.h.length} lá`;
-      const dead = p.dead || (s.end ? p.h : null);
-      return `<section class="seat ${!s.end && s.turn === i ? 'now' : ''}"><h3><span>${G.seat(o, i)}</span><span>${G.pts(o.score[i])}</span></h3>
-        <p class="dim">${state}${p.eaten.length ? ` · đã ăn ${p.eaten.map(c => G.label(c)).join(' ')}` : ''}</p>
-        ${p.laid && p.laid.length ? `<div class="cs">${p.laid.map(m => `<span class="cs tight">${m.map(c => G.card(c, 'm')).join('')}</span>`).join('')}</div>` : ''}
-        ${s.end && dead && dead.length ? `<p class="dim">Bài lẻ</p><div class="cs">${dead.map(c => G.card(c, 'm')).join('')}</div>` : ''}
-        ${!s.end && p.out.length ? `<p class="dim">Đã đánh</p><div class="cs">${p.out.map(c => G.card(c, 'm')).join('')}</div>` : ''}</section>`;
+      const state = p.dead ? (p.laid.length ? `lẻ ${sum(p.dead)} điểm` : 'móm') : '', dead = p.dead || (s.end ? p.h : []);
+      return G.spot(G.who_(o, i, G.net_(o.score[i])) + (dead.length || p.laid ? '' : G.fan(p.h.length)) +
+        (state || p.eaten.length ? `<p class="act">${[state, p.eaten.length ? `ăn ${p.eaten.map(c => G.label(c)).join(' ')}` : ''].filter(Boolean).join(' · ')}</p>` : '') +
+        (p.laid && p.laid.length ? `<div class="cs">${p.laid.map(m => `<span class="cs tight">${m.map(c => G.card(c, 'm')).join('')}</span>`).join('')}</div>` : '') +
+        (s.end ? (dead.length ? `<p class="lbl">Bài lẻ</p>${cards(dead)}` : '') : p.out.length ? cards(p.out) : ''), !s.end && s.turn === i);
     };
     const opts = G.panel(G.seatOpts(o) + (s.end || G.net ? '' : G.chip.row(this, 'stake')), [
       'Phỏm là 3–4 lá cùng số, hoặc từ 3 lá liên tiếp cùng chất. A nhỏ nhất, K lớn nhất.',
@@ -166,16 +164,18 @@ G.add({
     const order = [...r.melds.flat(), ...[...r.dead].sort((a, b) => a - b)], inMeld = new Set(r.melds.flat());
     let msg = s.end ? s.end.text : s.turn !== me ? `${G.seat(o, s.turn)} đang nghĩ…`
       : s.phase === 'draw' ? 'Lượt bạn: bốc hoặc ăn.' : s.sel >= 0 && !canDrop(p.h, p.eaten, s.sel) ? 'Lá này phải giữ cho phỏm đã ăn.' : 'Chọn một lá để đánh.';
-    return `${s.end ? `<p class="msg" aria-live="polite">${msg}</p><div class="bar">${G.btn('new', 'Chia ván tiếp')}</div>${G.chip.row(this, 'stake')}` : ''}<div class="seats ${s.end ? "" : "row"}">${s.p.map((q, i) => i === me && !s.end ? '' : seat(q, i)).join('')}</div>
-      ${s.end ? '' : `<div class="mid"><div>${G.back()}<p class="dim">Còn ${s.deck.length} lá</p></div>${s.last ? `<div>${G.card(s.last.c)}<p class="dim">Vừa đánh</p></div>` : ''}</div>`}
-      <p class="dim">${s.log}</p>${s.end ? '' : `<p class="msg" aria-live="polite">${msg}</p>`}
-      ${s.end ? '' : `
-      <div class="bar">${s.phase === 'draw' && mine
+    const hand = `<div class="mini">${G.who_(o, me, G.net_(o.score[me]))}${p.out.length ? cards(p.out) : ''}</div>
+      <div class="hand">${order.map(c => G.card(c, (c === s.sel ? 'on ' : '') + (inMeld.has(c) ? 'eat' : ''), 'pick')).join('')}</div>`;
+    return `${G.table({
+      at: G.ring(me, s.p.length, i => seat(s.p[i], i)),
+      pot: s.end ? `<p class="print">${msg}</p>` : `<div class="deck">${G.back()}${s.last ? G.card(s.last.c) : '<span class="c slot"></span>'}</div><p class="lbl">Còn ${s.deck.length} lá</p>${G.money(this.stake)}`,
+      me: s.end || p.dead ? seat(p, me) : G.spot(hand, mine)
+    })}
+      <div class="ctl">${s.end ? `<div class="bar">${G.btn('new', 'Chia ván tiếp')}</div>${G.chip.row(this, 'stake')}` : `<p class="msg" aria-live="polite">${msg}</p>
+      ${p.dead ? '' : `<div class="bar">${s.phase === 'draw' && mine
         ? G.btn('pull', 'Bốc bài') + G.btn('eat', s.last ? `Ăn ${G.label(s.last.c)}` : 'Ăn', !s.last || !canEat(p.h, p.eaten, s.last.c), true)
         : G.btn('drop', 'Đánh', !mine || s.sel < 0 || !canDrop(p.h, p.eaten, s.sel))}</div>
-      ${p.dead ? '' : `<div class="hand">${order.map(c => G.card(c, (c === s.sel ? 'on ' : '') + (inMeld.has(c) ? 'eat' : ''), 'pick')).join('')}</div>
-      <p class="dim">Viền vàng là lá đã vào phỏm. ${G.seat(o, me)}: ${G.pts(o.score[me])} chip, cược ${this.stake}, bài lẻ ${sum(r.dead)}, đã đánh ${p.turns}/4 lượt.</p>`}
-      ${p.dead ? seat(p, me) : p.out.length ? `<div><p class="dim">Bạn đã đánh</p><div class="cs">${p.out.map(c => G.card(c, 'm')).join('')}</div></div>` : ''}`}
+      <p class="dim">${s.log} Viền vàng là lá đã vào phỏm, bài lẻ ${sum(r.dead)} điểm, đã đánh ${p.turns}/4 lượt.</p>`}`}</div>
       ${opts}`;
   }
 });
