@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Góc giải trí</title>
+<meta name="claude:search" content="Bộ game giải trí tiếng Việt cho điện thoại: phỏm (tá lả), tiến lên miền Nam, xì lát, cờ caro, rắn săn mồi và lật hình. Chơi với máy, nhiều người chuyền tay một máy, hoặc online mỗi người một điện thoại bằng mã phòng, tính bằng điểm ảo. Mỗi trò có một màu nền riêng, sảnh là các ô màu lớn vẽ lá bài.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#5a1022">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Giải trí">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="app.webmanifest">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Be+Vietnam+Pro:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top"></header>
+<main id="app"></main>
+<script src="js/core.js"></script>
+<script src="js/phom.js"></script>
+<script src="js/tienlen.js"></script>
+<script src="js/xilat.js"></script>
+<script src="js/caro.js"></script>
+<script src="js/ran.js"></script>
+<script src="js/lathinh.js"></script>
+<script src="js/mqtt.js"></script>
+<script src="js/online.js"></script>
+<script>
+G.boot();
+if ('serviceWorker' in navigator && !window.claude) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

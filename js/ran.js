@@ -1,0 +1,83 @@
+// Rắn săn mồi: vuốt trên bàn, bấm nút hoặc dùng phím mũi tên.
+{
+const N = 17, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const KEY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+const arrow = (d, deg) => `<button data-a="dir" data-v="${d}" aria-label="${{ up: 'Lên', down: 'Xuống', left: 'Trái', right: 'Phải' }[d]}"><svg viewBox="0 0 20 20" style="transform:rotate(${deg}deg)"><path d="M10 3 18 16H2z"/></svg></button>`;
+
+G.add({
+  id: 'ran', name: 'Rắn săn mồi', desc: 'Vuốt để lái, ăn táo cho dài',
+  art: `<svg viewBox="0 0 170 108"><path d="M14 84h44q16 0 16-16V44q0-16 16-16h34" fill="none" stroke="#a6e05a" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="122" cy="22" r="4" fill="#14330f"/><circle cx="122" cy="35" r="4" fill="#14330f"/><circle cx="153" cy="30" r="12" fill="#ff5a48"/><path d="M153 19q1-8 8-9" stroke="#fff" stroke-width="3" fill="none"/></svg>`,
+  o: { speed: 150, wall: 1, best: 0 }, s: null,
+
+  fresh() { this.s = { b: [[8, 8], [7, 8], [6, 8]], dir: 'right', q: [], food: [12, 8], run: false, over: false }; },
+  resume() { if (this.s.run) this.loop(); },
+  pause() { if (this.s.run) { this.s.run = false; clearTimeout(G.timer); G.draw(); } },
+  loop() { G.later(() => { if (this.step()) { this.paint(); this.loop(); } else { G.draw(); G.save(); } }, Math.max(70, this.o.speed - this.s.b.length)); },
+  step() {
+    const s = this.s;
+    if (s.q.length) s.dir = s.q.shift();
+    let [x, y] = [s.b[0][0] + D[s.dir][0], s.b[0][1] + D[s.dir][1]];
+    if (!this.o.wall) { x = (x + N) % N; y = (y + N) % N; }
+    const eat = x === s.food[0] && y === s.food[1], body = eat ? s.b : s.b.slice(0, -1);
+    if (x < 0 || y < 0 || x >= N || y >= N || body.some(p => p[0] === x && p[1] === y)) { s.run = false; s.over = true; return false; }
+    s.b = [[x, y], ...body];
+    if (eat) {
+      this.o.best = Math.max(this.o.best, s.b.length - 3);
+      const free = [];
+      for (let i = 0; i < N * N; i++) if (!s.b.some(p => p[0] === i % N && p[1] === Math.floor(i / N))) free.push([i % N, Math.floor(i / N)]);
+      if (!free.length) { s.run = false; s.over = true; return false; }
+      s.food = free[Math.floor(Math.random() * free.length)];
+    }
+    return true;
+  },
+  turn(d) {
+    const s = this.s, from = s.q.length ? s.q[s.q.length - 1] : s.dir;
+    if (s.over) return;
+    if (D[d][0] + D[from][0] || D[d][1] + D[from][1]) { if (d !== from && s.q.length < 3) s.q.push(d); } else return;
+    if (!s.run) { s.run = true; G.draw(); this.loop(); }
+  },
+  key(e) { const d = KEY[e.key]; if (d) { e.preventDefault(); this.turn(d); } },
+  act(a, v) {
+    if (a === 'dir') return this.turn(v);
+    if (a === 'run' && !this.s.over) { if (this.s.run) return this.pause(); this.s.run = true; G.draw(); this.loop(); }
+  },
+  after() {
+    const c = document.querySelector('canvas'); let p = null;
+    c.width = c.height = N * 40;
+    c.onpointerdown = e => { p = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); };
+    c.onpointermove = e => {
+      if (!p) return;
+      const x = e.clientX - p[0], y = e.clientY - p[1];
+      if (Math.max(Math.abs(x), Math.abs(y)) < 22) return;
+      this.turn(Math.abs(x) > Math.abs(y) ? (x > 0 ? 'right' : 'left') : (y > 0 ? 'down' : 'up'));
+      p = [e.clientX, e.clientY];
+    };
+    c.onpointerup = c.onpointercancel = () => { p = null; };
+    this.paint();
+  },
+  paint() {
+    const cv = document.querySelector('canvas'), s = this.s;
+    if (!cv) return;
+    const g = cv.getContext('2d'), u = cv.width / N;
+    for (let i = 0; i < N * N; i++) { g.fillStyle = i % 2 ? '#1c4a1f' : '#205324'; g.fillRect(i % N * u, Math.floor(i / N) * u, u, u); }
+    const dot = (x, y, r, f) => { g.fillStyle = f; g.beginPath(); g.arc(x * u, y * u, r * u, 0, 7); g.fill(); };
+    dot(s.food[0] + .5, s.food[1] + .55, .38, '#ff5a48'); dot(s.food[0] + .4, s.food[1] + .42, .09, '#ffd9d2');
+    g.lineCap = g.lineJoin = 'round'; g.lineWidth = u * .72; g.strokeStyle = '#a6e05a'; g.beginPath();
+    s.b.forEach(([x, y], i) => { const o = s.b[i - 1], far = !o || Math.abs(o[0] - x) + Math.abs(o[1] - y) > 1; g[far ? 'moveTo' : 'lineTo']((x + .5) * u, (y + .5) * u); if (far) g.lineTo((x + .5) * u, (y + .5) * u); });
+    g.stroke();
+    const [hx, hy] = s.b[0], [dx, dy] = D[s.dir];
+    dot(hx + .5, hy + .5, .43, s.over ? '#e0a040' : '#c4f27c');
+    for (const k of [-.17, .17]) dot(hx + .5 + dx * .13 + dy * k, hy + .5 + dy * .13 + dx * k, .075, '#14330f');
+    const t = document.getElementById('apple'); if (t) t.textContent = s.b.length - 3;
+  },
+  view() {
+    const { s, o } = this;
+    return `<div class="opt" style="padding:0"><p class="msg" aria-live="polite">${s.over ? 'Hết ván!' : s.run ? 'Đang chơi' : 'Vuốt hoặc bấm mũi tên để chạy.'}</p><p class="msg"><span id="apple">${s.b.length - 3}</span> táo <span class="dim">· kỷ lục ${o.best}</span></p></div>
+      <canvas aria-label="Bàn chơi rắn"></canvas>
+      <div class="pad"><span></span>${arrow('up', 0)}<span></span>${arrow('left', -90)}${arrow('down', 180)}${arrow('right', 90)}</div>
+      <div class="bar" style="justify-content:center">${s.over ? G.btn('new', 'Chơi lại') : G.btn('run', s.run ? 'Tạm dừng' : 'Chạy')}</div>
+      ${G.panel(G.opt('Tốc độ', 'speed', [[220, 'Chậm'], [150, 'Vừa'], [105, 'Nhanh']], o.speed) + G.opt('Đụng tường', 'wall', [[1, 'Thua'], [0, 'Đi xuyên']], o.wall),
+        ['Ăn táo để dài thêm. Rắn càng dài chạy càng nhanh.', 'Cắn vào thân là thua. Đụng tường thua hay đi xuyên tùy bạn chọn.'])}`;
+  }
+});
+}
