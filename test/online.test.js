@@ -14,10 +14,10 @@ function phone(name) {
   const N = G.online;
   G.cur = N; N.form.name = name;
   G.draw = () => { N.html = N.view(); assert(!/undefined|NaN|\u0001/.test(N.html), N.html.match(/.{40}(undefined|NaN|\u0001).{20}/)?.[0]); N.after(); };
-  N.open = async (code, me, on, st) => { bus[code + me] = on; setImmediate(() => st(true)); return { send: (to, m) => queue.push([code + to, JSON.stringify(m)]), wake() {}, close() { } }; };
+  N.open = async (code, me, on, st) => { if (me === 'sanh') (bus[code + me] ||= []).push(on); else bus[code + me] = on; setImmediate(() => st(true)); return { send: (to, m) => queue.push([code + to, JSON.stringify(m)]), wake() {}, close() { if (me === 'sanh') bus[code + me] = bus[code + me].filter(f => f !== on); } }; };
   return { G, N, t, store };
 }
-const flush = () => { while (queue.length) { const [to, m] = queue.shift(); bus[to]?.(JSON.parse(m)); } };
+const flush = () => { while (queue.length) { const [to, m] = queue.shift(); [bus[to] || []].flat().forEach(f => f(JSON.parse(m))); } };
 const sleep = () => new Promise(r => setImmediate(() => setImmediate(r)));
 
 // Người chơi tự động: chỉ dùng dữ liệu máy mình thấy
@@ -50,6 +50,20 @@ function secret(ph) {
 
 (async () => {
   const stat = {};
+  { // Danh sách phòng
+    const [a, b, c] = ['An', 'Bình', 'Chi'].map(phone); const all = async () => { await sleep(); flush(); await sleep(); flush(); };
+    a.N.resume(); b.N.resume(); await all(); assert(/Chưa có phòng/.test(b.N.hallList()));
+    a.N.form.name = ''; a.N.act('make'); assert(!a.N.code, 'phải có tên'); a.N.form.name = '<i>An'; a.N.act('make'); await all();
+    assert(/&#60;i&#62;An/.test(b.N.hallList()), 'thấy phòng, tên được làm sạch'); assert(/1\/4/.test(b.N.hallList()));
+    c.N.resume(); await all(); assert(/Phòng của/.test(c.N.hallList()), 'vào sau vẫn thấy');
+    b.N.act('enter', a.N.code); await all(); b.N.hi(); flush(); assert.equal(a.N.players.length, 2); assert.equal(b.N.players.length, 2); assert(/2\/4/.test(c.N.hallList())); assert(!b.N.hall);
+    a.N.act('show', '0'); flush(); assert(!/Phòng của/.test(c.N.hallList()), 'phòng ẩn'); a.N.act('pick', 'poker'); flush(); assert(!/Phòng của/.test(c.N.hallList()));
+    a.N.act('show', '1'); flush(); assert(/Poker/.test(c.N.hallList()));
+    a.N.act('start'); a.N.shout(); flush(); assert(/đang chơi/.test(c.N.hallList())); a.N.act('lobby'); flush();
+    const pid = b.N.pid; a.N.act('kick', '1'); await all(); assert(!b.N.code && /mời bạn ra/.test(b.N.note)); a.N.fromGuest({ t: 'hi', pid, name: 'B' }); assert.equal(a.N.players.length, 1, 'không tự vào lại');
+    a.N.act('quit'); await all(); assert(!/Phòng của/.test(c.N.hallList()), 'đóng phòng thì hết hiện');
+    c.N.heardHall({ t: 'phong', code: '<b>', name: 'x', n: 1, pick: 'poker' }); c.N.heardHall({ t: 'phong', code: 'ABCDEF', name: 'x', n: 9, pick: 'constructor' }); assert.equal(Object.keys(c.N.rooms).length, 0);
+  }
   for (const n of [2, 3, 4]) {
     const ps = ['An', 'Bình <b>', 'Chi', 'Dũng'].slice(0, n).map(phone), host = ps[0].N;
     const mineBefore = JSON.stringify(ps[1].G.dump());

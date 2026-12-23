@@ -22,11 +22,49 @@ const SEATED = ['phom', 'tienlen', 'poker'];
 const N = {
   id: 'online', form: { name: '', code: '' }, host: false, code: '', pid: '', seat: 0,
   players: [], pick: 'tienlen', bots: 0, g: null, names: [], away: [], v: 0,
+  hall: null, rooms: {}, open_: true, ban: [], // sảnh chung: danh sách phòng đang mở
   line: null, up: false, heard: 0, note: '', beat: 0, open: openLine, RULE,
 
   get name() { return this.g ? this.g.name : 'Chơi online'; },
   get bg() { return this.g ? this.g.id : 'online'; },
   can: () => !window.claude && !!(window.crypto && crypto.subtle && window.WebSocket),
+
+  // ── sảnh chung: chủ phòng rao phòng, ai đang ở trang online đều thấy ──
+  async enterHall() {
+    if (this.hall || this.hallBusy || !this.can() || (this.code && !this.host)) return;
+    this.hallBusy = true; this.rooms = {}; this.hallUp = false;
+    const line = await this.open('SANH-CHUNG', 'sanh', m => this.heardHall(m), ok => {
+      const was = this.hallUp; this.hallUp = ok;
+      if (ok && !was) { if (this.code) this.shout(); else if (this.hall) this.hall.send('sanh', { t: 'ai' }); }
+      this.paintHall();
+    });
+    this.hallBusy = false;
+    if (G.cur !== this || (this.code && !this.host)) { line.close(); return; }
+    this.hall = line;
+    if (this.hallUp) { if (this.code) this.shout(); else line.send('sanh', { t: 'ai' }); }
+    clearInterval(this.hallBeat); this.hallBeat = setInterval(() => { if (this.host && this.code) this.shout(); else this.paintHall(); }, 4000);
+  },
+  leaveHall() { clearInterval(this.hallBeat); if (this.hall) this.hall.close(); this.hall = null; this.rooms = {}; },
+  shout(gone) {
+    if (!this.hall || !this.host || !this.code || (!this.open_ && !gone)) return;
+    this.hall.send('sanh', gone ? { t: 'dong', code: this.code } : { t: 'phong', code: this.code, name: this.players[0].name, n: this.players.length, pick: this.g ? this.g.id : this.pick, on: !!this.g });
+  },
+  heardHall(m) {
+    if (this.host && this.code) { if (m.t === 'ai') this.shout(); return; }
+    if (typeof m.code !== 'string' || !/^[A-Z0-9]{6}$/.test(m.code)) return;
+    if (m.t === 'dong') delete this.rooms[m.code];
+    else if (m.t === 'phong' && RULE[m.pick] && [1, 2, 3, 4].includes(m.n) && (this.rooms[m.code] || Object.keys(this.rooms).length < 50))
+      this.rooms[m.code] = { name: clean(m.name) || 'Khách', n: m.n, pick: m.pick, on: !!m.on, at: Date.now() };
+    this.paintHall();
+  },
+  hallList() {
+    for (const c in this.rooms) if (Date.now() - this.rooms[c].at > 14000) delete this.rooms[c];
+    const l = Object.entries(this.rooms).sort((a, b) => a[1].on - b[1].on || a[0].localeCompare(b[0]));
+    if (!l.length) return `<li class="dim">${this.hallUp ? 'Chưa có phòng nào. Tạo phòng để người khác thấy và vào.' : 'Đang tìm phòng…'}</li>`;
+    return l.map(([c, r]) => `<li><div><b>Phòng của ${esc(r.name)}</b><br><span class="dim">${G[r.pick].name} · ${r.n}/4 người${r.on ? ' · đang chơi' : ''}</span></div>${G.btn('enter', r.n > 3 ? 'Đầy' : r.on ? 'Vào chờ' : 'Vào', r.n > 3, r.on, c)}</li>`).join('');
+  },
+  // Chỉ vẽ lại danh sách để không làm mất chữ đang gõ
+  paintHall() { const e = document.getElementById('rooms'); if (!e || this.code) return; const h = this.hallList(); if (h !== this.hallHtml) { this.hallHtml = h; e.innerHTML = h; } },
 
   // ── vào, ra phòng ──
   saved() { try { const r = JSON.parse(localStorage.getItem('giaitri-phong')); return r && Date.now() - r.at < KEEP ? r : null; } catch (e) { return null; } },
@@ -40,6 +78,7 @@ const N = {
   async enter(host, code, pid) {
     Object.assign(this, { host, code, pid, v: 0, up: false, heard: 0, since: Date.now(), last: Date.now(), note: 'Đang kết nối…' });
     G.draw();
+    if (!host) this.leaveHall();
     const line = await this.open(code, host ? 'chu' : pid, m => { if (this.line) this.got(m); }, ok => {
       const was = this.up; this.up = ok;
       if (ok && !was && !host) this.hi();
@@ -50,9 +89,11 @@ const N = {
     clearInterval(this.beat); this.beat = setInterval(() => this.tick(), 4000);
     if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
     this.redraw(); if (host && this.g) this.g.resume();
+    if (host) { if (this.hall) this.shout(); else this.enterHall(); }
   },
   // Rời phòng; quiet = chỉ ngắt máy này, còn vào lại được
   leave(note = '', quiet) {
+    this.shout(true);
     if (this.line) {
       const l = this.line;
       if (!quiet) {
@@ -62,7 +103,8 @@ const N = {
       setTimeout(() => l.close(), 600);
     }
     clearInterval(this.beat); clearTimeout(G.timer); this.stop();
-    Object.assign(this, { line: null, code: '', players: [], up: false, note });
+    Object.assign(this, { line: null, code: '', players: [], up: false, note, ban: [] });
+    if (!quiet) this.enterHall();
   },
   // Mượn trò g cho phòng, cất ván chơi một mình để trả lại sau
   take(g) { if (this.g === g) return; this.stop(); this.g = g; this.own = { o: g.o, s: g.s }; G.net = this; },
@@ -87,17 +129,18 @@ const N = {
     this.away = a; this.redraw(); this.g.resume();
   },
   gone(p) { return p !== this.players[0] && (p.bye || Date.now() - p.seen > AWAY); },
-  wake() { if (!this.line) return; this.last = this.since = Date.now(); this.players.forEach(p => { p.seen = Date.now(); }); this.line.wake(); this.hi(); this.redraw(); if (this.host && this.g) this.g.resume(); },
+  wake() { if (!this.line) { if (this.hall) this.hall.wake(); return; } this.last = this.since = Date.now(); this.players.forEach(p => { p.seen = Date.now(); }); this.line.wake(); if (this.hall) this.hall.wake(); this.hi(); this.redraw(); if (this.host && this.g) this.g.resume(); },
 
   // ── nhận tin ──
   got(m) { if (this.host) this.fromGuest(m); else this.fromHost(m); },
   fromGuest(m) {
     let p = this.players.find(p => p.pid === m.pid);
     if (m.t === 'hi' && typeof m.pid === 'string' && /^[A-Z0-9]{10}$/.test(m.pid)) {
+      if (this.ban.includes(m.pid)) return this.line.send(m.pid, { t: 'end', why: 'Chủ phòng đã mời bạn ra.' });
       if (!p) {
         if (this.g || this.players.length >= 4) return this.line.send(m.pid, { t: 'no', why: this.g ? 'Phòng đang chơi dở. Đợi chủ phòng về phòng chờ, máy sẽ tự vào.' : 'Phòng đã đủ 4 người.' });
         p = { pid: m.pid, name: clean(m.name) || 'Khách', seen: Date.now() };
-        this.players.push(p); this.keep(); this.redraw();
+        this.players.push(p); this.keep(); this.shout(); this.redraw();
       }
       p.seen = Date.now(); p.bye = false; this.mark();
       if (m.v !== p.v) { p.last = ''; this.push(); } else this.line.send(p.pid, { t: 'ok' });
@@ -107,7 +150,7 @@ const N = {
   },
   fromHost(m) {
     this.heard = Date.now(); this.wasLost = false;
-    if (m.t === 'end') { this.leave('Chủ phòng đã đóng phòng.'); G.draw(); return; }
+    if (m.t === 'end') { this.leave(m.why === 'Chủ phòng đã mời bạn ra.' ? m.why : 'Chủ phòng đã đóng phòng.'); G.draw(); return; }
     if (m.t === 'no') { if (this.note !== m.why) { this.note = m.why; this.redraw(); } return; }
     if (m.t !== 'st' || m.v <= this.v) return;
     this.v = m.v; this.note = '';
@@ -179,13 +222,22 @@ const N = {
   act(a, v) {
     const g = this.g;
     if (a === 'make') {
-      this.saveName(); const pid = rnd(10, ABC);
+      if (!this.named()) return;
+      const pid = rnd(10, ABC);
       this.players = [{ pid, name: this.me(), seen: Date.now() }]; this.enter(true, rnd(6, ABC), pid);
     } else if (a === 'join') {
-      this.saveName(); const c = this.form.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!this.named()) return;
+      const c = this.form.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (c.length !== 6) { this.note = 'Mã phòng có 6 ký tự.'; G.draw(); return; }
       this.enter(false, c, rnd(10, ABC));
-    } else if (a === 'back') this.back();
+    } else if (a === 'enter') { if (this.named()) this.enter(false, v, rnd(10, ABC)); }
+    else if (a === 'show') { this.open_ = v === '1'; if (!this.open_) this.shout(true); else this.shout(); G.draw(); }
+    else if (a === 'kick' && this.host && !g) {
+      const p = this.players[+v]; if (!p || !+v) return;
+      this.ban.push(p.pid); this.line.send(p.pid, { t: 'end', why: 'Chủ phòng đã mời bạn ra.' });
+      this.players = this.players.filter(x => x !== p); this.keep(); this.shout(); G.draw();
+    }
+    else if (a === 'back') this.back();
     else if (a === 'quit') { this.leave(); if (/^#phong-/.test(location.hash)) location.hash = 'online'; G.draw(); }
     else if (a === 'copy' || a === 'share') {
       const url = location.href.split('#')[0] + '#phong-' + this.code;
@@ -197,7 +249,7 @@ const N = {
       if (!['size', 'block', 'pairs', 'stake', 'bet'].includes(k)) return;
       g.o[k] = +x; if (!(g.soft || []).includes(k)) { clearTimeout(G.timer); g.fresh(); }
       G.draw(); g.resume(); this.keep();
-    }    else if (a === 'pick' && !g) { this.pick = v; G.draw(); }
+    }    else if (a === 'pick' && !g) { this.pick = v; this.shout(); G.draw(); }
     else if (a === 'bots') { this.bots = +v; G.draw(); }
     else if (a === 'start' && this.host) this.start();
     else if (a === 'lobby' && this.host) { clearTimeout(G.timer); this.stop(); this.keep(); G.draw(); }
@@ -214,6 +266,10 @@ const N = {
       else this.line.send('chu', { t: 'do', pid: this.pid, a, x: v, sel: g.s.sel, v: this.v });
     }
   },
+  named() {
+    if (clean(this.form.name)) { this.saveName(); return true; }
+    this.note = 'Nhập tên của bạn trước đã.'; G.draw(); const e = document.getElementById('ten'); if (e) e.focus(); return false;
+  },
   saveName() { try { localStorage.setItem('giaitri-ten', this.form.name); } catch (e) { /* bỏ qua */ } },
   back() {
     const r = this.saved(); if (!r) return;
@@ -224,7 +280,7 @@ const N = {
     this.enter(r.host, r.code, r.pid);
     if (r.host) this.v = (r.v || 0) + 1000; // số thứ tự không được lùi, kẻo máy khách bỏ qua tin mới
   },
-  resume() { if (this.host && this.g) this.g.resume(); },
+  resume() { this.enterHall(); if (this.host && this.g) this.g.resume(); },
   after() { this.push(); },
   key() {},
 
@@ -246,15 +302,17 @@ const N = {
       const r = this.saved();
       return `${note}${r ? `<div class="card"><h2>Phòng ${esc(r.code)} còn dở</h2>${G.btn('back', 'Vào lại phòng')}</div>` : ''}
         <div class="card"><label for="ten">Tên của bạn</label><input id="ten" maxlength="14" autocomplete="nickname" placeholder="Ví dụ: Nam" value="${esc(this.form.name)}"></div>
-        <div class="card"><h2>Vào phòng của bạn bè</h2><label for="ma">Mã phòng</label><input id="ma" class="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(this.form.code)}">${G.btn('join', 'Vào phòng')}</div>
-        <div class="card"><h2>Mở phòng mới</h2><p>Bạn nhận một mã để gửi cho tối đa 3 người.</p>${G.btn('make', 'Tạo phòng')}</div>`;
+        <div class="card"><h2>Phòng đang mở</h2><ul class="who" id="rooms" aria-live="polite">${this.hallHtml = this.hallList()}</ul>${G.btn('make', 'Tạo phòng mới')}</div>
+        <div class="card"><h2>Vào bằng mã</h2><label for="ma">Phòng ẩn thì nhập mã chủ phòng gửi</label><input id="ma" class="code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(this.form.code)}">${G.btn('join', 'Vào phòng', false, true)}</div>`;
     }
     const n = this.players.length, state = !this.up ? '<p class="warn" role="status">Đang nối mạng…</p>' : '';
-    const list = `<div class="card"><h2>Trong phòng (${n}/4)</h2><ul class="who">${this.players.map((p, i) => `<li>${esc(p.name)}<span class="dim">${(this.host ? this.gone(p) : p.off) ? 'mất kết nối' : i ? '' : 'chủ phòng'}</span></li>`).join('')}</ul></div>`;
+    const list = `<div class="card"><h2>Trong phòng (${n}/4)</h2><ul class="who">${this.players.map((p, i) => `<li>${esc(p.name)}<span class="dim">${(this.host ? this.gone(p) : p.off) ? 'mất kết nối' : i ? '' : 'chủ phòng'}</span>${this.host && i ? `<button class="out-btn" data-a="kick" data-v="${i}">Mời ra</button>` : ''}</li>`).join('')}</ul></div>`;
     if (!this.host) return `${state}${note}${n ? list + '<p class="msg">Chờ chủ phòng chọn trò và bắt đầu.</p>'
       : note ? '' : `<p class="msg">${Date.now() - this.since > 10000 ? `Chưa thấy phòng ${esc(this.code)}. Kiểm tra lại mã, hoặc nhờ chủ phòng mở lại trò chơi.` : `Đang tìm phòng ${esc(this.code)}…`}</p>`}`;
     const ok = this.fit(this.pick, n), bots = SEATED.includes(this.pick);
-    return `${state}<div class="card"><p>Mã phòng</p><p class="ma">${this.code}</p><div class="bar">${navigator.share ? G.btn('share', 'Gửi link') : ''}${G.btn('copy', 'Chép link', false, !!navigator.share)}</div></div>${note}${list}
+    return `${state}<div class="card"><h2>${this.open_ ? 'Phòng đang hiện trong danh sách' : 'Phòng ẩn'}</h2><p>${this.open_ ? 'Người khác mở trò chơi trên điện thoại của họ, bấm Chơi online là thấy phòng này và vào.' : 'Chỉ người có mã hoặc link mới vào được.'}</p>
+      <div class="seg">${[[1, 'Hiện với mọi người'], [0, 'Ẩn, chỉ vào bằng mã']].map(([x, t]) => `<button data-a="show" data-v="${x}" aria-pressed="${!!x === this.open_}">${t}</button>`).join('')}</div>
+      <p class="dim">Mã phòng</p><p class="ma">${this.code}</p><div class="bar">${navigator.share ? G.btn('share', 'Gửi link') : ''}${G.btn('copy', 'Chép link', false, !!navigator.share)}</div></div>${note}${list}
       <div class="card"><h2>Chọn trò</h2><div class="seg">${Object.keys(RULE).map(id => `<button data-a="pick" data-v="${id}" aria-pressed="${id === this.pick}">${G[id].name}</button>`).join('')}</div>
       ${bots && n < 4 ? `<div class="opt"><span>Thêm máy</span><div class="seg">${[0, 1, 2, 3].filter(k => k + n <= 4).map(k => `<button data-a="bots" data-v="${k}" aria-pressed="${k === this.bots}">${k}</button>`).join('')}</div></div>` : ''}
       ${G.btn('start', 'Bắt đầu', !ok)}<p class="dim">${ok ? '' : !this.fit(this.pick, 3) ? `${G[this.pick].name} cần đúng 2 người.` : 'Cần ít nhất 2 người trong phòng.'}</p></div>
