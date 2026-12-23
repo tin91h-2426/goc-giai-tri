@@ -12,8 +12,12 @@ const RULE = {
   tienlen: { do: ['put', 'skip'], turn: s => s.turn, over: s => s.end, hide(s, me) { s.h.forEach((h, i) => { if (i !== me) h.fill(-1); }); } },
   xilat: { do: ['hit', 'stay'], turn: s => s.turn, over: s => !!s.res, hide(s) { s.deck.fill(-1); if (s.turn < s.p.length) s.d[1] = -1; } },
   caro: { do: ['cell'], turn: s => s.turn - 1, over: s => !!s.win, hide() {} },
+  poker: { do: ['fold', 'call', 'raise'], turn: s => s.turn, over: s => !!s.end, always: true, hide(s, me) { s.deck.fill(-1); s.h.forEach((h, i) => { if (i !== me && !(s.show && !s.fold[i])) h.fill(-1); }); } },
+  covua: { do: ['move', 'resign'], turn: s => (s.turn - 1) ^ s.flip, over: s => !!s.win, hide() {} },
   lathinh: { do: ['flip'], turn: s => s.turn, over: s => s.got.length === s.c.length, hide(s) { s.c = s.c.map((c, i) => s.up.includes(i) || s.got.includes(i) ? c : -1); } }
 };
+
+const SEATED = ['phom', 'tienlen', 'poker'];
 
 const N = {
   id: 'online', form: { name: '', code: '' }, host: false, code: '', pid: '', seat: 0,
@@ -116,6 +120,7 @@ const N = {
       const hand = m.gid === 'phom' ? g.s.p[m.seat].h : m.gid === 'tienlen' ? g.s.h[m.seat] : [];
       if (m.gid === 'phom') g.s.sel = hand.includes(old.sel) ? old.sel : -1;
       if (m.gid === 'tienlen') g.s.sel = (old.sel || []).filter(c => hand.includes(c));
+      if (m.gid === 'covua') { g.s.sel = -1; g.s.promo = null; }
       if (m.gid === 'caro') g.s.ghost = old.ghost >= 0 && !g.s.b[old.ghost] ? old.ghost : -1;
     }
     this.redraw();
@@ -128,8 +133,8 @@ const N = {
       let m;
       if (this.g) {
         const seat = this.seats.indexOf(p.pid), s = copy(this.g.s), r = RULE[this.g.id];
-        if (!r.over(s)) r.hide(s, seat);
-        delete s.eye; delete s.sel; delete s.ghost;
+        if (r.always || !r.over(s)) r.hide(s, seat);
+        delete s.eye; delete s.sel; delete s.ghost; delete s.promo;
         m = { gid: this.g.id, o: this.g.o, s, seat, names: this.names, away: this.away };
       } else m = { players: this.players.map(p => ({ name: p.name, off: this.gone(p) })) };
       const j = JSON.stringify(m);
@@ -138,14 +143,15 @@ const N = {
       this.line.send(p.pid, { t: 'st', v: p.v, ...JSON.parse(j) });
     }
   },
-  fit(id, n) { return id === 'caro' ? n === 2 : n >= 2; },
+  fit(id, n) { return ['caro', 'covua'].includes(id) ? n === 2 : n >= 2; },
   start() {
     this.players = this.players.filter(p => !this.gone(p));
     const g = G[this.pick], n = this.players.length;
     if (!this.fit(g.id, n)) return;
     this.take(g);
-    const seats = ['phom', 'tienlen'].includes(g.id) ? Math.min(4, n + this.bots) : n;
-    g.o = { ...copy(this.own.o), seats, humans: n, n, mode: 'two', sure: 1, first: 0, score: [0, 0, 0, 0] };
+    const seats = SEATED.includes(g.id) ? Math.min(4, n + this.bots) : n;
+    g.o = { ...copy(this.own.o), seats, humans: n, n, mode: 'two', vs: 0, sure: 1, first: 0, score: [0, 0, 0, 0], mid: rnd(8, ABC) };
+    if (g.o.chips) g.o.chips = [0, 0, 0, 0];
     this.names = this.players.map(p => p.name); this.seats = this.players.map(p => p.pid);
     for (let i = n; i < seats; i++) { this.names.push('Máy ' + (i - n + 1)); this.seats.push(''); }
     this.seat = 0; this.away = this.names.map((_, i) => i >= n);
@@ -188,16 +194,22 @@ const N = {
       else navigator.clipboard.writeText(url).then(() => say('Đã chép link phòng.'), () => say(url));
     } else if (a === 'set' && g && this.host) {
       const [k, x] = v.split(':'); if (String(g.o[k]) === x) return;
+      if (!['size', 'block', 'pairs', 'stake', 'bet'].includes(k)) return;
       g.o[k] = +x; if (!(g.soft || []).includes(k)) { clearTimeout(G.timer); g.fresh(); }
       G.draw(); g.resume(); this.keep();
-    } else if (a === 'zero' && g && this.host) { g.o.score = g.o.score.map(() => 0); G.draw(); }
-    else if (a === 'pick' && !g) { this.pick = v; G.draw(); }
+    }    else if (a === 'pick' && !g) { this.pick = v; G.draw(); }
     else if (a === 'bots') { this.bots = +v; G.draw(); }
     else if (a === 'start' && this.host) this.start();
     else if (a === 'lobby' && this.host) { clearTimeout(G.timer); this.stop(); this.keep(); G.draw(); }
     else if (g) {
       if (a === 'pick' || a === 'hint') { if (a === 'pick' || RULE[g.id].turn(g.s) === this.seat) g.act(a, v); return; }
       if (g.id === 'caro' && a === 'cell' && g.s.ghost !== +v) { if (!g.s.win && !g.s.b[+v] && g.s.turn - 1 === this.seat) { g.s.ghost = +v; G.draw(); } return; }
+      if (g.id === 'covua' && (a === 'sq' || a === 'promo')) {
+        if (RULE.covua.turn(g.s) !== this.seat) return;
+        const m = a === 'sq' ? g.tap(+v) : `${g.s.sel}-${g.s.promo}-${v}`;
+        if (!m) { G.draw(); return; }
+        a = 'move'; v = m;
+      }
       if (this.host) this.apply(0, a, v, g.s.sel);
       else this.line.send('chu', { t: 'do', pid: this.pid, a, x: v, sel: g.s.sel, v: this.v });
     }
@@ -241,11 +253,11 @@ const N = {
     const list = `<div class="card"><h2>Trong phòng (${n}/4)</h2><ul class="who">${this.players.map((p, i) => `<li>${esc(p.name)}<span class="dim">${(this.host ? this.gone(p) : p.off) ? 'mất kết nối' : i ? '' : 'chủ phòng'}</span></li>`).join('')}</ul></div>`;
     if (!this.host) return `${state}${note}${n ? list + '<p class="msg">Chờ chủ phòng chọn trò và bắt đầu.</p>'
       : note ? '' : `<p class="msg">${Date.now() - this.since > 10000 ? `Chưa thấy phòng ${esc(this.code)}. Kiểm tra lại mã, hoặc nhờ chủ phòng mở lại trò chơi.` : `Đang tìm phòng ${esc(this.code)}…`}</p>`}`;
-    const ok = this.fit(this.pick, n), bots = ['phom', 'tienlen'].includes(this.pick);
-    return `${state}<div class="card"><p>Mã phòng</p><p class="big">${this.code}</p><div class="bar">${navigator.share ? G.btn('share', 'Gửi link') : ''}${G.btn('copy', 'Chép link', false, !!navigator.share)}</div></div>${note}${list}
+    const ok = this.fit(this.pick, n), bots = SEATED.includes(this.pick);
+    return `${state}<div class="card"><p>Mã phòng</p><p class="ma">${this.code}</p><div class="bar">${navigator.share ? G.btn('share', 'Gửi link') : ''}${G.btn('copy', 'Chép link', false, !!navigator.share)}</div></div>${note}${list}
       <div class="card"><h2>Chọn trò</h2><div class="seg">${Object.keys(RULE).map(id => `<button data-a="pick" data-v="${id}" aria-pressed="${id === this.pick}">${G[id].name}</button>`).join('')}</div>
       ${bots && n < 4 ? `<div class="opt"><span>Thêm máy</span><div class="seg">${[0, 1, 2, 3].filter(k => k + n <= 4).map(k => `<button data-a="bots" data-v="${k}" aria-pressed="${k === this.bots}">${k}</button>`).join('')}</div></div>` : ''}
-      ${G.btn('start', 'Bắt đầu', !ok)}<p class="dim">${ok ? '' : this.pick === 'caro' ? 'Cờ caro cần đúng 2 người.' : 'Cần ít nhất 2 người trong phòng.'}</p></div>
+      ${G.btn('start', 'Bắt đầu', !ok)}<p class="dim">${ok ? '' : !this.fit(this.pick, 3) ? `${G[this.pick].name} cần đúng 2 người.` : 'Cần ít nhất 2 người trong phòng.'}</p></div>
       <p class="dim">Chủ phòng giữ trò chơi mở trên màn hình; tắt màn hình thì ván tạm dừng.</p>`;
   },
   seats_(i) { return !/^Máy \d$/.test(this.names[i]); }

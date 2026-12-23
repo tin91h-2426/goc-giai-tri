@@ -44,14 +44,14 @@ function think(s, p, easy) {
 }
 
 G.add({
-  id: 'caro', name: 'Cờ caro', desc: 'Đấu máy dễ, khó hoặc 2 người',
+  id: 'caro', name: 'Cờ caro', desc: 'Đấu máy dễ hoặc khó',
   art: `<svg viewBox="0 0 170 108"><path d="M57 0V108M113 0V108M0 54H170" stroke="#fff6" stroke-width="3"/><g fill="none" stroke-width="10" stroke-linecap="round"><path d="M15 14 41 40M41 14 15 40M72 68 98 94M98 68 72 94M129 14 155 40M155 14 129 40" stroke="#ffd23f"/><circle cx="85" cy="27" r="14" stroke="#fff"/><circle cx="28" cy="81" r="14" stroke="#fff"/></g></svg>`,
-  o: { mode: 'hard', side: 1, size: 12, block: 0, sure: 0, score: [0, 0, 0] }, s: null, soft: ['sure'],
+  o: { mode: 'hard', side: 1, size: 12, block: 0, sure: 0, score: [0, 0, 0], chips: [0, 0, 0, 0], stake: 20 }, s: null, soft: ['sure', 'stake'],
   rules: { winLine, think },
 
   fix(k) { if (k === 'mode') this.o.score = [0, 0, 0]; },
   ai() { return this.o.mode === 'two' ? 0 : 3 - this.o.side; },
-  fresh() { const n = this.o.size; this.s = { n, b: Array(n * n).fill(0), m: [], turn: 1, win: 0, line: [], ghost: -1 }; },
+  fresh() { const n = this.o.size; this.s = { n, b: Array(n * n).fill(0), m: [], turn: 1, win: 0, stake: this.o.stake, prize: 0, line: [], ghost: -1 }; },
   resume() {
     const s = this.s;
     if (s.win || (G.net ? G.human(this.o, s.turn - 1) : s.turn !== this.ai())) return;
@@ -62,12 +62,17 @@ G.add({
     s.b[i] = s.turn; s.m.push(i); s.ghost = -1;
     const l = winLine(s, i, this.o.block);
     if (l) { s.line = l; s.win = s.turn; } else if (s.m.length === s.b.length) s.win = 3;
+    if (s.win && s.win < 3) {
+      const c = this.o.chips, ai = this.ai();
+      if (G.net) { c[s.win - 1] += s.stake; c[2 - s.win] -= s.stake; }
+      else if (ai && s.win !== ai) { s.prize = this.o.mode === 'easy' ? 10 : 50; c[0] += s.prize; }
+    }
     if (s.win) this.o.score[s.win - 1]++; else s.turn = 3 - s.turn;
   },
   undo() {
     const s = this.s, ai = this.ai();
     clearTimeout(G.timer);
-    if (s.win) this.o.score[s.win - 1]--;
+    if (s.win) { this.o.score[s.win - 1]--; this.o.chips[0] -= s.prize || 0; s.prize = 0; }
     do { s.b[s.m.pop()] = 0; s.turn = s.m.length % 2 + 1; } while (s.m.length && s.turn === ai);
     s.win = 0; s.line = []; s.ghost = -1;
   },
@@ -83,18 +88,20 @@ G.add({
   view() {
     const { s, o } = this, ai = this.ai(), q = p => p === 1 ? X : O, L = p => p === 1 ? 'X' : 'O', win = new Set(s.line), last = s.m[s.m.length - 1];
     const who = p => G.net ? `${G.seat(o, p - 1)} (${L(p)})` : L(p);
-    const msg = s.win === 3 ? 'Hòa, hết chỗ.' : s.win ? (ai ? (s.win === ai ? 'Máy thắng.' : 'Bạn thắng!') : `${who(s.win)} thắng!`)
+    const msg = s.win === 3 ? 'Hòa, hết chỗ.' : s.win ? (ai ? (s.win === ai ? 'Máy thắng.' : `Bạn thắng, được ${s.prize || 0} chip!`) : `${who(s.win)} thắng${G.net ? ` ${s.stake} chip` : ''}!`)
       : ai ? (s.turn === ai ? 'Máy đang nghĩ…' : `Lượt bạn, cầm ${L(s.turn)}.`) : `Lượt ${who(s.turn)}.`;
     return `<div class="opt" style="padding:0"><p class="msg" aria-live="polite">${msg}</p><p class="dim">X thắng ${o.score[0]} · O thắng ${o.score[1]} · hòa ${o.score[2]}</p></div>
       <div class="board" style="grid-template:repeat(${s.n},minmax(0,1fr)) / repeat(${s.n},minmax(0,1fr))">${s.b.map((v, i) =>
         `<button data-a="cell" data-v="${i}" class="${win.has(i) ? 'win' : i === last ? 'last' : i === s.ghost ? 'ghost' : ''}" aria-label="Hàng ${Math.floor(i / s.n) + 1} cột ${i % s.n + 1}${v ? ' ' + L(v) : ''}">${v ? q(v) : i === s.ghost ? q(s.turn) : ''}</button>`).join('')}</div>
       <div class="bar">${s.win ? G.btn('new', 'Ván tiếp') : ''}${G.net ? '' : G.btn('undo', 'Đi lại', !s.m.length, true)}</div>
+      ${G.net ? G.chip.row(this, 'stake') : ''}
       ${G.panel(G.opt('Đối thủ', 'mode', [['easy', 'Máy dễ'], ['hard', 'Máy khó'], ['two', '2 người']], o.mode) +
         (ai ? G.opt('Bạn cầm', 'side', [[1, 'X, đi trước'], [2, 'O, đi sau']], o.side) : '') +
         G.opt('Cỡ bàn', 'size', [[12, '12 × 12'], [15, '15 × 15']], o.size) +
         G.opt('Chặn 2 đầu', 'block', [[0, 'Tắt'], [1, 'Bật']], o.block) +
         G.opt('Chạm 2 lần mới đánh', 'sure', [[0, 'Tắt'], [1, 'Bật']], o.sure), [
         'Ai có 5 quân liên tiếp theo hàng ngang, dọc hoặc chéo trước là thắng.',
+        'Thắng máy dễ được 10 chip, máy khó 50 chip, thua không mất. Online thì người thua trả mức cược.',
         'Bật chặn 2 đầu: hàng 5 bị đối thủ chặn cả hai đầu thì chưa thắng. Mép bàn không tính là chặn.'], true)}`;
   }
 });

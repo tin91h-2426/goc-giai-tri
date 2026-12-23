@@ -66,20 +66,21 @@ function choose(hand, table, must, danger) {
   if (table && !danger && hand.length > 5 && k.top >= TWO * 4 && table.top < 40 && Math.random() < .75) return null;
   return best;
 }
-const PRIZE = { 2: [20, -20], 3: [20, 0, -20], 4: [20, 10, -10, -20] };
+const PRIZE = { 2: [2, -2], 3: [2, 0, -2], 4: [2, 1, -1, -2] } /* lần mức cược */;
 const NAME = { don: 'Lá lẻ', doi: 'Đôi', ba: 'Ba lá', tu: 'Tứ quý', sanh: 'Sảnh', thong: 'Đôi thông' };
 
 G.add({
-  id: 'tienlen', name: 'Tiến lên', desc: 'Miền Nam, 13 lá, chặt heo',
+  id: 'tienlen', name: 'Tiến lên', desc: 'Miền Nam, đấu 1–3 máy, chặt heo',
   art: G.card(5) + G.card(6) + G.card(7),
-  o: { seats: 4, humans: 1, score: [0, 0, 0, 0] }, s: null,
+  o: { seats: 4, humans: 1, score: [0, 0, 0, 0], stake: 10 }, s: null, soft: ['stake'],
   rules: { w, kind, beats, combos, legal, choose },
 
   fix() { this.o.humans = Math.min(this.o.humans, this.o.seats); this.o.score = [0, 0, 0, 0]; },
   fresh() {
+    G.chip.fit(this, 'stake');
     const d = G.deck(), h = Array.from({ length: this.o.seats }, () => srt(d.splice(0, 13)));
     const low = srt(h.map(x => x[0]))[0], turn = h.findIndex(x => x[0] === low);
-    this.s = { h, turn, must: low, table: null, by: -1, passed: [], done: [], sel: [], eye: this.o.humans > 1 ? -1 : 0, cover: false, end: false, log: `${G.seat(this.o, turn)} có ${G.label(low)}, đánh trước.` };
+    this.s = { h, turn, must: low, table: null, by: -1, passed: [], done: [], sel: [], eye: this.o.humans > 1 ? -1 : 0, cover: false, end: false, stake: this.o.stake, log: `${G.seat(this.o, turn)} có ${G.label(low)}, đánh trước.` };
     G.pass(this, turn);
   },
   danger() { const s = this.s; return s.h.some((x, i) => i !== s.turn && x.length && x.length <= 2); },
@@ -102,7 +103,7 @@ G.add({
       s.done.push(i);
       if (s.done.length === s.h.length - 1) {
         s.done.push(s.h.findIndex(x => x.length));
-        s.done.forEach((p, r) => { this.o.score[p] += PRIZE[s.h.length][r]; });
+        s.done.forEach((p, r) => { this.o.score[p] += PRIZE[s.h.length][r] * (s.stake || 10); });
         s.end = true; s.cover = false; return;
       }
     }
@@ -139,17 +140,17 @@ G.add({
   view() {
     const { s, o } = this, me = Math.max(0, s.eye), mine = !s.end && s.turn === me;
     const place = i => { const k = s.done.indexOf(i); return k < 0 ? '' : ['Nhất', 'Nhì', 'Ba', 'Bét'][s.end && k === s.h.length - 1 ? 3 : k]; };
-    const opts = G.panel(G.seatOpts(o), [
+    const opts = G.panel(G.seatOpts(o) + (s.end || G.net ? '' : G.chip.row(this, 'stake')), [
       'Thứ tự lá: 3 nhỏ nhất, 2 (heo) lớn nhất. Cùng số thì bích &lt; chuồn &lt; rô &lt; cơ.',
       'Đánh lá lẻ, đôi, ba lá, tứ quý, sảnh từ 3 lá (không có heo), từ 3 đôi thông.',
       'Đỡ bằng cùng loại, cùng số lá và lớn hơn. Bỏ lượt là nghỉ tới hết vòng.',
       '3 đôi thông chặt một heo. Tứ quý chặt một heo, đôi heo, 3 đôi thông. 4 đôi thông chặt được cả tứ quý.',
       'Ai giữ lá nhỏ nhất đánh trước và phải đánh kèm lá đó.',
-      'Bốn ghế: nhất +20, nhì +10, ba −10, bét −20. Bản này không tính tới trắng, thối heo và phạt chặt.'], true);
+      'Bốn ghế: nhất ăn 2 lần mức cược, nhì ăn 1, ba mất 1, bét mất 2. Bản này không tính tới trắng, thối heo và phạt chặt.'], true);
     if (s.cover) return G.cover(o, me) + opts;
     const msg = s.end ? `${G.seat(o, s.done[0])} về nhất!` : !mine ? (s.h[me].length ? '' : 'Bạn đã hết bài. ') + `${G.seat(o, s.turn)} đang nghĩ…`
       : s.must >= 0 ? `Lượt bạn: đánh bộ có ${G.label(s.must)}.` : s.table ? 'Lượt bạn: đỡ hoặc bỏ lượt.' : 'Lượt bạn: đánh bộ nào cũng được.';
-    return `${s.end ? `<p class="msg" aria-live="polite">${msg}</p><div class="bar">${G.btn('new', 'Chia ván tiếp')}</div>` : ''}<div class="seats ${s.end ? "" : "row"}">${s.h.map((h, i) => i === me && !s.end ? '' : `<section class="seat ${!s.end && s.turn === i ? 'now' : ''}">
+    return `${s.end ? `<p class="msg" aria-live="polite">${msg}</p><div class="bar">${G.btn('new', 'Chia ván tiếp')}</div>${G.chip.row(this, 'stake')}` : ''}<div class="seats ${s.end ? "" : "row"}">${s.h.map((h, i) => i === me && !s.end ? '' : `<section class="seat ${!s.end && s.turn === i ? 'now' : ''}">
         <h3><span>${G.seat(o, i)}</span><span>${G.pts(o.score[i])}</span></h3><p class="dim">${place(i) || h.length + ' lá'}${s.passed.includes(i) && !s.end ? ' · bỏ lượt' : ''}</p>
         ${s.end && h.length ? `<div class="cs">${h.map(c => G.card(c, 'm')).join('')}</div>` : ''}</section>`).join('')}</div>
       <div class="mid">${s.table ? `<div><div class="cs" style="justify-content:center">${s.table.map(c => G.card(c)).join('')}</div><p class="dim">${G.seat(o, s.by)} đánh</p></div>` : '<p class="dim">Bàn trống</p>'}</div>
@@ -157,7 +158,7 @@ G.add({
       ${s.end ? '' : `
       <div class="bar">${G.btn('put', 'Đánh', !mine || !this.ok())}${G.btn('skip', 'Bỏ lượt', !mine || !s.table, true)}${G.btn('hint', 'Gợi ý', !mine, true)}</div>
       <div class="hand">${s.h[me].map(c => G.card(c, s.sel.includes(c) ? 'on' : '', 'pick')).join('')}</div>
-      <p class="dim">${G.seat(o, me)}: ${G.pts(o.score[me])} điểm${place(me) ? ', về ' + place(me).toLowerCase() : ''}</p>`}
+      <p class="dim">${G.seat(o, me)}: ${G.pts(o.score[me])} chip, cược ${s.stake || 10}${place(me) ? ', về ' + place(me).toLowerCase() : ''}</p>`}
       ${opts}`;
   }
 });

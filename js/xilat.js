@@ -27,7 +27,7 @@ function result(p, d) {
 const say = h => ({ 5: 'Xì bàng', 4: 'Xì lát', 3: 'Ngũ linh', 0: `Quắc (${val(h)})` })[kind(h)] || val(h) + ' điểm';
 
 G.add({
-  id: 'xilat', name: 'Xì lát', desc: '1–4 người đấu nhà cái',
+  id: 'xilat', name: 'Xì lát', desc: 'Đấu nhà cái là máy',
   art: G.card(0) + G.card(51),
   o: { n: 1, bet: 20, score: [0, 0, 0, 0] }, s: null, soft: ['bet'],
   rules: { val, kind, result },
@@ -35,6 +35,7 @@ G.add({
   fix(k) { if (k === 'n') this.o.score = [0, 0, 0, 0]; },
   name_(i) { return G.net ? G.seat(this.o, i) : this.o.n === 1 ? 'Bạn' : 'Người ' + (i + 1); },
   fresh() {
+    G.chip.fit(this, 'bet');
     const d = G.deck();
     this.s = { p: Array.from({ length: this.o.n }, () => d.splice(0, 2)), d: d.splice(0, 2), deck: d, turn: 0, bet: this.o.bet, res: null };
     if (kind(this.s.d) >= 4) this.settle(); else this.skip();
@@ -60,16 +61,17 @@ G.add({
   },
   view() {
     const { s, o } = this, h = s.p[s.turn], open = !h, wait = open || (G.net && s.turn !== G.net.seat);
-    const msg = s.res ? (o.n === 1 ? (s.res[0] > 0 ? `Bạn thắng ${s.res[0]} điểm!` : s.res[0] < 0 ? `Bạn thua ${-s.res[0]} điểm.` : 'Hòa.') : 'Xong ván, xem điểm từng người.')
+    const msg = s.res ? (o.n === 1 ? (s.res[0] > 0 ? `Bạn thắng ${s.res[0]} chip!` : s.res[0] < 0 ? `Bạn thua ${-s.res[0]} chip.` : 'Hòa.') : 'Xong ván, xem chip từng người.')
       : open ? 'Nhà cái đang rút…' : `${o.n === 1 ? 'Lượt bạn' : this.name_(s.turn)}: ${val(h) < 16 ? 'chưa đủ 16, phải rút.' : 'rút thêm hay dằn?'}`;
     return `<section class="seat ${open && !s.res ? 'now' : ''}"><h3><span>Nhà cái</span><span>${open ? say(s.d) : ''}</span></h3>
         <div class="cs">${s.d.map((c, i) => open || i === 0 ? G.card(c, 'big') : G.back('big')).join('')}</div></section>
       <div class="seats">${s.p.map((x, i) => `<section class="seat ${i === s.turn ? 'now' : ''}"><h3><span>${this.name_(i)}</span><span>${say(x)}</span></h3>
         <div class="cs">${x.map(c => G.card(c, 'big')).join('')}</div>
-        <p class="dim">Tổng ${G.pts(o.score[i])} điểm${s.res ? ` · ván này ${G.pts(s.res[i])}` : ''}</p></section>`).join('')}</div>
+        <p class="dim">Cược ${s.bet} · thắng thua ${G.pts(o.score[i])} chip${s.res ? ` · ván này ${G.pts(s.res[i])}` : ''}</p></section>`).join('')}</div>
       <p class="msg" aria-live="polite">${msg}</p>
       <div class="bar">${s.res ? G.btn('new', 'Chia ván tiếp') : G.btn('hit', 'Rút bài', wait) + G.btn('stay', 'Dằn', wait || val(h) < 16, true)}</div>
-      ${G.panel(G.opt('Số người chơi', 'n', [[1, 1], [2, 2], [3, 3], [4, 4]], o.n) + G.opt('Điểm cược ván sau', 'bet', [[10, 10], [20, 20], [50, 50], [100, 100]], o.bet), [
+      ${G.chip.row(this, 'bet')}
+      ${G.panel(G.opt('Số người chơi', 'n', [[1, 1], [2, 2], [3, 3], [4, 4]], o.n), [
         'Gần 21 điểm nhất mà không vượt là thắng. J, Q, K tính 10.',
         'A tính 1, 10 hoặc 11 khi có tới 3 lá; từ 4 lá trở lên A tính 1.',
         'Dưới 16 điểm phải rút tiếp. Tối đa 5 lá. Nhà cái rút tới khi đủ 16.',

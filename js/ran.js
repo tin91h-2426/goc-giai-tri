@@ -5,9 +5,9 @@ const KEY = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: '
 const arrow = (d, deg) => `<button data-a="dir" data-v="${d}" aria-label="${{ up: 'Lên', down: 'Xuống', left: 'Trái', right: 'Phải' }[d]}"><svg viewBox="0 0 20 20" style="transform:rotate(${deg}deg)"><path d="M10 3 18 16H2z"/></svg></button>`;
 
 G.add({
-  id: 'ran', name: 'Rắn săn mồi', desc: 'Vuốt để lái, ăn táo cho dài',
+  id: 'ran', name: 'Rắn săn mồi', desc: 'Một mình, ăn táo lấy chip',
   art: `<svg viewBox="0 0 170 108"><path d="M14 84h44q16 0 16-16V44q0-16 16-16h34" fill="none" stroke="#a6e05a" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/><circle cx="122" cy="22" r="4" fill="#14330f"/><circle cx="122" cy="35" r="4" fill="#14330f"/><circle cx="153" cy="30" r="12" fill="#ff5a48"/><path d="M153 19q1-8 8-9" stroke="#fff" stroke-width="3" fill="none"/></svg>`,
-  o: { speed: 150, wall: 1, best: 0 }, s: null,
+  o: { speed: 150, wall: 1, best: 0, chips: [0] }, s: null,
 
   fresh() { this.s = { b: [[8, 8], [7, 8], [6, 8]], dir: 'right', q: [], food: [12, 8], run: false, over: false }; },
   resume() { if (this.s.run) this.loop(); },
@@ -22,6 +22,7 @@ G.add({
     if (x < 0 || y < 0 || x >= N || y >= N || body.some(p => p[0] === x && p[1] === y)) { s.run = false; s.over = true; return false; }
     s.b = [[x, y], ...body];
     if (eat) {
+      this.o.chips[0] += 2;
       this.o.best = Math.max(this.o.best, s.b.length - 3);
       const free = [];
       for (let i = 0; i < N * N; i++) if (!s.b.some(p => p[0] === i % N && p[1] === Math.floor(i / N))) free.push([i % N, Math.floor(i / N)]);
@@ -77,7 +78,7 @@ G.add({
       <div class="pad"><span></span>${arrow('up', 0)}<span></span>${arrow('left', -90)}${arrow('down', 180)}${arrow('right', 90)}</div>
       <div class="bar" style="justify-content:center">${s.over ? G.btn('new', 'Chơi lại') : G.btn('run', s.run ? 'Tạm dừng' : 'Chạy')}</div>
       ${G.panel(G.opt('Tốc độ', 'speed', [[220, 'Chậm'], [150, 'Vừa'], [105, 'Nhanh']], o.speed) + G.opt('Đụng tường', 'wall', [[1, 'Thua'], [0, 'Đi xuyên']], o.wall),
-        ['Ăn táo để dài thêm. Rắn càng dài chạy càng nhanh.', 'Cắn vào thân là thua. Đụng tường thua hay đi xuyên tùy bạn chọn.'])}`;
+        ['Mỗi quả táo được 2 chip.', 'Ăn táo để dài thêm. Rắn càng dài chạy càng nhanh.', 'Cắn vào thân là thua. Đụng tường thua hay đi xuyên tùy bạn chọn.'])}`;
   }
 });
 }

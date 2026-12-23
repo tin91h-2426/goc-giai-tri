@@ -50,6 +50,7 @@ const G = {
   act(a, v) {
     const g = this.cur;
     if (a === 'go') { location.hash = v; return; }
+    if (a === 'gift') { this.chip.take(v); this.draw(); return; }
     if (!g) return;
     if (g === this.online) { g.act(a, v); this.save(); return; }
     if (a === 'new') { clearTimeout(this.timer); g.fresh(); this.draw(); g.resume(); }
@@ -57,15 +58,17 @@ const G = {
       const [k, x] = v.split(':');
       if (String(g.o[k]) === x) return;
       g.o[k] = isNaN(x) ? x : +x;
-      if (g.fix) g.fix(k);
+      if (g.fix) { g.fix(k); this.chip.reset(g); }
       if (!(g.soft || []).includes(k)) { clearTimeout(this.timer); g.fresh(); }
       this.draw(); g.resume();
     }
-    else if (a === 'zero') { g.o.score = g.o.score.map(() => 0); this.draw(); }
+    else if (a === 'zero') { g.o.score = g.o.score.map(() => 0); this.chip.reset(g); this.draw(); }
     else g.act(a, v);
     this.save();
   },
   draw() {
+    const net = this.net, own = net ? net.g : this.cur;
+    if (own && own.o && (net || this.chip.solo(own))) this.chip.settle(own, net ? net.seat : 0, net ? own.o.mid : '');
     const g = this.cur, top = document.getElementById('top'), app = document.getElementById('app');
     const f = document.activeElement, key = f && f.dataset && f.dataset.a ? `[data-a="${f.dataset.a}"][data-v="${f.dataset.v || ''}"]` : '';
     const open = [...app.querySelectorAll('details')].map(d => d.open), same = app.dataset.g === (g ? g.id : '');
@@ -73,12 +76,12 @@ const G = {
     document.body.style.background = g ? `var(--${g.bg || g.id})` : '';
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
     top.className = g ? 'in' : '';
-    top.innerHTML = g && g.top ? `${g.top()}<h1>${g.name}</h1>` : g
-      ? `<button class="b alt" data-a="go" data-v="sanh">Sảnh</button><h1>${g.name}</h1><button class="b" data-a="new" data-v="">Ván mới</button>`
-      : '<h1>Góc giải trí</h1>';
+    top.innerHTML = g && g.top ? `${g.top()}<div class="ttl"><h1>${g.name}</h1>${this.chip.purse()}</div>` : g
+      ? `<button class="b alt" data-a="go" data-v="sanh">Sảnh</button><div class="ttl"><h1>${g.name}</h1>${this.chip.purse()}</div><button class="b" data-a="new" data-v="">Ván mới</button>`
+      : `<h1>Góc giải trí</h1>${this.chip.purse()}${this.chip.gift()}`;
     app.innerHTML = g ? g.view()
-      : `${this.online.can() ? '<button class="net" data-a="go" data-v="online"><h2>Chơi online</h2><p>Mỗi người một điện thoại, tối đa 4 người</p></button>' : ''}<div class="hub">${this.list.map(g => `<button class="tile" style="background:var(--${g.id})" data-a="go" data-v="${g.id}"><span class="art">${g.art}</span><h2>${g.name}</h2><p>${g.desc}</p></button>`).join('')}</div>
-         <p class="dim">Điểm trong các trò là điểm ảo để tính thắng thua, không quy ra tiền.</p>`;
+      : `${this.online.can() ? '<button class="net" data-a="go" data-v="online"><h2>Chơi online</h2><p>Mỗi người một điện thoại, tối đa 4 người</p></button>' : ''}<h2>Chơi với máy hoặc một mình</h2><div class="hub">${this.list.map(g => `<button class="tile" style="background:var(--${g.id})" data-a="go" data-v="${g.id}"><span class="art">${g.art}</span><h2>${g.name}</h2><p>${g.desc}</p></button>`).join('')}</div>
+         <p class="dim">Chip là chip ảo để chơi cho vui: không nạp được, không đổi ra tiền. Mỗi ngày nhận thêm ${this.chip.DAILY} chip; còn dưới 50 thì nhận ngay ${this.chip.HELP}.</p>`;
     if (same) app.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
     if (key && same) { const e = document.querySelector(key); if (e) e.focus({ preventScroll: true }); }
     if (g && g.after) g.after();
@@ -86,13 +89,13 @@ const G = {
 
   // Hàng chọn: opt('Số ghế','seats',[[2,'2'],[3,'3']],o.seats)
   opt(label, k, list, cur) {
-    if (this.net && !(this.net.host && ['bet', 'size', 'block', 'pairs'].includes(k))) return '';
+    if (this.net && !(this.net.host && ['size', 'block', 'pairs'].includes(k))) return '';
     return `<div class="opt"><span>${label}</span><div class="seg" role="group" aria-label="${label}">${list.map(([v, t]) =>
       `<button data-a="set" data-v="${k}:${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</div></div>`;
   },
   panel(opts, rules, zero) {
-    if (this.net) zero = zero && this.net.host;
-    return `${opts || zero ? `<details><summary>Tùy chọn</summary><div>${opts}${zero ? '<button class="b alt" data-a="zero" data-v="">Xóa điểm</button>' : ''}</div></details>` : ''}
+    if (this.net) zero = false;
+    return `${opts || zero ? `<details><summary>Tùy chọn</summary><div>${opts}${zero ? '<button class="b alt" data-a="zero" data-v="">Xóa thắng thua</button>' : ''}</div></details>` : ''}
       <details><summary>Luật chơi</summary><ul>${rules.map(r => `<li>${r}</li>`).join('')}</ul></details>`;
   },
   btn(a, t, off, alt, v = '') { return `<button class="b${alt ? ' alt' : ''}" data-a="${a}" data-v="${v}"${off ? ' disabled' : ''}>${t}</button>`; },
